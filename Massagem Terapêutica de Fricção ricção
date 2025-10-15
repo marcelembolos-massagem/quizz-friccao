@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Quiz Game Offline: Massagem de Fricção</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f0f4f8; padding: 20px; }
+  h1 { text-align: center; color: #2c3e50; margin-bottom: 20px; }
+  .quiz-container { max-width: 600px; margin: auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); position: relative; overflow: hidden; }
+  .question { font-weight: bold; margin-bottom: 15px; font-size: 18px; opacity: 0; transform: translateX(100px); transition: all 0.5s; }
+  .question.show { opacity: 1; transform: translateX(0); }
+  .options button { display: block; width: 100%; margin: 5px 0; padding: 10px; border: none; border-radius: 5px; background: #3498db; color: white; cursor: pointer; transition: 0.3s; font-size: 16px; }
+  .options button:hover { background: #2980b9; }
+  .feedback { margin-top: 10px; font-weight: bold; font-size: 16px; transition: transform 0.3s; opacity: 0; }
+  .feedback.show { opacity: 1; transform: scale(1.2); }
+  .next-btn { margin-top: 15px; padding: 10px 20px; border: none; border-radius: 5px; background: #27ae60; color: white; cursor: pointer; display: none; font-size: 16px; }
+  .score { font-size: 18px; margin-bottom: 10px; text-align: right; color: #34495e; }
+  .timer { font-size: 16px; color: #e67e22; margin-bottom: 10px; text-align: right; }
+  .progress-bar { width: 100%; background: #ddd; border-radius: 10px; margin-bottom: 15px; height: 15px; }
+  .progress { height: 100%; width: 0%; background: #27ae60; border-radius: 10px; transition: width 0.5s; }
+  .medal { width: 150px; margin: 20px auto; display: block; animation: bounce 1s infinite alternate; }
+  @keyframes bounce { 0% { transform: translateY(0); } 100% { transform: translateY(-10px); } }
+  .confetti { position: absolute; width: 10px; height: 10px; animation: fall 2s linear infinite; opacity: 0.7; }
+  @keyframes fall { 0% { transform: translateY(0) rotate(0deg); } 100% { transform: translateY(600px) rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<h1>Quiz Game Offline: Massagem de Fricção</h1>
+<div class="quiz-container">
+  <div class="score" id="score">Pontuação: 0</div>
+  <div class="timer" id="timer">Tempo: 15s</div>
+  <div class="progress-bar"><div class="progress" id="progress"></div></div>
+  <div id="quiz"></div>
+  <button id="nextBtn" class="next-btn">Próxima</button>
+</div>
+
+<!-- Sons incorporados em Base64 -->
+<audio id="soundCorrect" src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="></audio>
+<audio id="soundWrong" src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="></audio>
+
+<script>
+const quizData = [
+  { question: "O que é a massagem de fricção terapêutica?", options: ["Uma massagem rápida e superficial feita com tapinhas.","Uma técnica profunda que mobiliza tecidos fibrosos e articulações para aliviar dor e tensões.","Uma massagem apenas estética, focada em relaxamento da pele.","Uma técnica que só usa óleos essenciais."], answer: 1 },
+  { question: "Qual é o principal objetivo da fricção terapêutica?", options: ["Melhorar a circulação superficial da pele.","Fortalecer músculos sem mexer nas articulações.","Quebrar aderências, estimular a circulação local e reduzir dor em músculos e tendões.","Alongar músculos longos do corpo."], answer: 2 },
+  { question: "Quais partes do corpo são mais comuns para a aplicação da fricção?", options: ["Apenas nas mãos e pés.","Tendões, ligamentos e músculos profundos com pontos de dor ou cicatrizes.","Face e couro cabeludo.","Abdômen e tórax apenas."], answer: 1 },
+  { question: "Qual é a diferença entre fricção transversal e longitudinal?", options: ["Não existe diferença, são sinônimos.","Transversal é feita perpendicular às fibras do tecido; longitudinal é feita ao longo das fibras.","Transversal é mais superficial, longitudinal é mais profunda.","Longitudinal só é feita em braços e pernas."], answer: 1 },
+  { question: "Qual é uma contraindicação comum para a massagem de fricção terapêutica?", options: ["Tensão muscular leve.","Inflamação aguda, trombose ou feridas abertas.","Rigidez leve nas costas.","Cansaço muscular pós-treino."], answer: 1 },
+  { question: "Como o terapeuta deve posicionar os dedos durante a fricção?", options: ["Com toque leve e rápido, sem pressionar profundamente.","Usando movimentos firmes e específicos, focando na área dolorida ou com aderência.","Apenas deslizando suavemente sobre a pele.","Alternando dedos rapidamente sem foco."], answer: 1 },
+  { question: "Qual é um benefício da massagem de fricção terapêutica a longo prazo?", options: ["Apenas melhora a aparência da pele.","Aumenta a flexibilidade, diminui dor crônica e melhora a função muscular e articular.","Causa fadiga muscular.","Reduz somente o estresse mental."], answer: 1 }
+];
+
+let currentQuestion = 0;
+let score = 0;
+let timeLeft = 15;
+let timerInterval;
+
+function loadQuestion() {
+  clearInterval(timerInterval);
+  timeLeft = 15;
+  document.getElementById("timer").innerText = `Tempo: ${timeLeft}s`;
+  timerInterval = setInterval(updateTimer, 1000);
+
+  const quizDiv = document.getElementById("quiz");
+  quizDiv.innerHTML = "";
+
+  const q = quizData[currentQuestion];
+  const questionEl = document.createElement("div");
+  questionEl.className = "question";
+  questionEl.innerText = q.question;
+  quizDiv.appendChild(questionEl);
+  setTimeout(() => questionEl.classList.add("show"), 50);
+
+  const optionsDiv = document.createElement("div");
+  optionsDiv.className = "options";
+
+  q.options.forEach((option, index) => {
+    const btn = document.createElement("button");
+    btn.innerText = option;
+    btn.addEventListener("click", () => checkAnswer(index));
+    optionsDiv.appendChild(btn);
+  });
+
+  quizDiv.appendChild(optionsDiv);
+
+  const progressPercent = (currentQuestion / quizData.length) * 100;
+  document.getElementById("progress").style.width = `${progressPercent}%`;
+}
+
+function updateTimer() {
+  timeLeft--;
+  document.getElementById("timer").innerText = `Tempo: ${timeLeft}s`;
+  if (timeLeft <= 0) {
+    clearInterval(timerInterval);
+    disableOptions();
+    showFeedback(false, "⏰ Tempo esgotado!");
+  }
+}
+
+function checkAnswer(selected) {
+  clearInterval(timerInterval);
+  const q = quizData[currentQuestion];
+  const isCorrect = selected === q.answer;
+  if (isCorrect) score += 10;
+  document.getElementById("score").innerText = `Pontuação: ${score}`;
+  disableOptions();
+  showFeedback(isCorrect);
+
+  const sound = isCorrect ? document.getElementById("soundCorrect") : document.getElementById("soundWrong");
+  sound.play();
+}
+
+function disableOptions() {
+  const buttons = document.querySelectorAll(".options button");
+  buttons.forEach(btn => btn.disabled = true);
+}
+
+function showFeedback(correct, message = "") {
+  const quizDiv = document.getElementById("quiz");
+  const feedback = document.createElement("div");
+  feedback.className = "feedback";
+  feedback.innerText = correct ? "✅ Correto!" : (message ? message : `❌ Errado! Resposta correta: "${quizData[currentQuestion].options[quizData[currentQuestion].answer]}"`);
+  feedback.style.color = correct ? "green" : "red";
+  quizDiv.appendChild(feedback);
+  setTimeout(() => feedback.classList.add("show"), 50);
+
+  document.getElementById("nextBtn").style.display = "block";
+}
+
+document.getElementById("nextBtn").addEventListener("click", () => {
+  currentQuestion++;
+  if (currentQuestion < quizData.length) {
+    loadQuestion();
+    document.getElementById("nextBtn").style.display = "none";
+  } else {
+    endQuiz();
+  }
+});
+
+function endQuiz() {
+  const quizDiv = document.getElementById("quiz");
+  quizDiv.innerHTML = `<h2>🎉 Quiz concluído!</h2><p>Sua pontuação final é: ${score} de ${quizData.length*10}</p>`;
+  document.getElementById("timer").style.display = "none";
+  document.getElementById("progress").style.width = "100%";
+  document.getElementById("nextBtn").style.display = "none";
+
+  let medal = "";
+  if (score >= quizData.length*9) medal = "🏅 Ouro";
+  else if (score >= quizData.length*7) medal = "🥈 Prata";
+  else medal = "🥉 Bronze";
+
+  const medalEl = document.createElement("div");
+  medalEl.innerHTML = `<p>${medal}</p>`;
+  medalEl.className = "medal";
+  quizDiv.appendChild(medalEl);
+
+  launchConfetti();
+}
+
+function launchConfetti() {
+  for (let i = 0; i < 100; i++) {
+    const confetti = document.createElement("div");
+    confetti.className = "confetti";
+    confetti.style.left = Math.random() * 600 + "px";
+    confetti.style.background = `hsl(${Math.random()*360}, 70%, 50%)`;
+    confetti.style.animationDuration = (Math.random()*2+1) + "s";
+    document.querySelector(".quiz-container").appendChild(confetti);
+    setTimeout(() => confetti.remove(), 2000);
+  }
+}
+
+// Inicializa quiz
+loadQuestion();
+</script>
+
+</body>
+</html>
